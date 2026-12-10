@@ -1,0 +1,11 @@
+{
+  "name": "@home-solar/config",
+  "version": "0.1.0",
+  "private": true,
+  "files": [
+    "*.json"
+  ],
+  "exports": {
+    "./tsconfig": "./tsconfig.json"
+  }
+}

@@ -1,0 +1,14 @@
+[project]
+name = "home-solar-ocr-worker"
+version = "0.1.0"
+description = "OCR and document-extraction worker for Home Solar Management"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.115.12",
+  "uvicorn[standard]==0.34.2",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+

@@ -1,0 +1,279 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SURVEY
+  ADMIN
+  SUPERADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SurveyStatus {
+  DRAFT
+  PROCESSING
+  REVIEW
+  CONFIRMED
+  ARCHIVED
+}
+
+enum AttachmentStatus {
+  PENDING
+  UPLOADED
+  FAILED
+  DELETED
+}
+
+enum ExtractionJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ExtractionFieldStatus {
+  EXTRACTED
+  NEEDS_REVIEW
+  CONFIRMED
+  REJECTED
+}
+
+enum SyncOperationStatus {
+  PENDING
+  APPLIED
+  CONFLICT
+  FAILED
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique @db.VarChar(320)
+  passwordHash String     @map("password_hash")
+  displayName  String     @map("display_name") @db.VarChar(160)
+  role         UserRole   @default(SURVEY)
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdById  String?    @map("created_by_id") @db.Uuid
+  updatedById  String?    @map("updated_by_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy       User?           @relation("UserCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdUsers    User[]          @relation("UserCreatedBy")
+  updatedBy       User?           @relation("UserUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedUsers    User[]          @relation("UserUpdatedBy")
+  sessions        AuthSession[]
+  createdProjects SurveyProject[] @relation("ProjectCreatedBy")
+  ownedSurveys    SurveyJob[]     @relation("SurveyOwner")
+  syncOperations  SyncOperation[]
+  auditActions    AuditLog[]      @relation("AuditActor")
+  auditTargets    AuditLog[]      @relation("AuditTargetUser")
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model AuthSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("auth_sessions")
+}
+
+model SurveyProject {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(200)
+  description String?
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User        @relation("ProjectCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  surveys   SurveyJob[]
+
+  @@map("survey_projects")
+}
+
+model SurveyJob {
+  id        String       @id @default(uuid()) @db.Uuid
+  projectId String       @map("project_id") @db.Uuid
+  ownerId   String       @map("owner_id") @db.Uuid
+  siteCode  String       @map("site_code") @db.VarChar(120)
+  address   String
+  status    SurveyStatus @default(DRAFT)
+  notes     String?
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project         SurveyProject    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  owner           User             @relation("SurveyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  sections        SurveySection[]
+  attachments     Attachment[]
+  electricityBill ElectricityBill?
+  syncOperations  SyncOperation[]
+
+  @@index([ownerId, status])
+  @@index([projectId])
+  @@map("survey_jobs")
+}
+
+model SurveySection {
+  id          String   @id @default(uuid()) @db.Uuid
+  surveyJobId String   @map("survey_job_id") @db.Uuid
+  key         String   @db.VarChar(120)
+  title       String   @db.VarChar(200)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  surveyJob SurveyJob      @relation(fields: [surveyJobId], references: [id], onDelete: Cascade)
+  answers   SurveyAnswer[]
+
+  @@unique([surveyJobId, key])
+  @@map("survey_sections")
+}
+
+model SurveyAnswer {
+  id        String   @id @default(uuid()) @db.Uuid
+  sectionId String   @map("section_id") @db.Uuid
+  key       String   @db.VarChar(120)
+  value     Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  section SurveySection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, key])
+  @@map("survey_answers")
+}
+
+model Attachment {
+  id          String           @id @default(uuid()) @db.Uuid
+  surveyJobId String           @map("survey_job_id") @db.Uuid
+  storageKey  String           @unique @map("storage_key")
+  fileName    String           @map("file_name")
+  mimeType    String           @map("mime_type") @db.VarChar(120)
+  sizeBytes   BigInt           @map("size_bytes")
+  status      AttachmentStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  surveyJob      SurveyJob       @relation(fields: [surveyJobId], references: [id], onDelete: Cascade)
+  extractionJobs ExtractionJob[]
+
+  @@index([surveyJobId])
+  @@map("attachments")
+}
+
+model ElectricityBill {
+  id                String    @id @default(uuid()) @db.Uuid
+  surveyJobId       String    @unique @map("survey_job_id") @db.Uuid
+  confirmedValues   Json?     @map("confirmed_values")
+  confirmedAt       DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  confirmedByUserId String?   @map("confirmed_by_user_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  surveyJob      SurveyJob       @relation(fields: [surveyJobId], references: [id], onDelete: Cascade)
+  extractionJobs ExtractionJob[]
+
+  @@map("electricity_bills")
+}
+
+model ExtractionJob {
+  id           String              @id @default(uuid()) @db.Uuid
+  billId       String              @map("bill_id") @db.Uuid
+  attachmentId String?             @map("attachment_id") @db.Uuid
+  provider     String              @db.VarChar(80)
+  status       ExtractionJobStatus @default(PENDING)
+  errorCode    String?             @map("error_code") @db.VarChar(120)
+  startedAt    DateTime?           @map("started_at") @db.Timestamptz(3)
+  completedAt  DateTime?           @map("completed_at") @db.Timestamptz(3)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  bill       ElectricityBill    @relation(fields: [billId], references: [id], onDelete: Cascade)
+  attachment Attachment?        @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  results    ExtractionResult[]
+
+  @@index([status, createdAt])
+  @@map("extraction_jobs")
+}
+
+model ExtractionResult {
+  id              String                @id @default(uuid()) @db.Uuid
+  extractionJobId String                @map("extraction_job_id") @db.Uuid
+  fieldKey        String                @map("field_key") @db.VarChar(120)
+  rawValue        Json?                 @map("raw_value")
+  normalizedValue Json?                 @map("normalized_value")
+  confirmedValue  Json?                 @map("confirmed_value")
+  confidence      Float?
+  sourceText      String?               @map("source_text")
+  boundingBox     Json?                 @map("bounding_box")
+  status          ExtractionFieldStatus @default(EXTRACTED)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  extractionJob ExtractionJob @relation(fields: [extractionJobId], references: [id], onDelete: Cascade)
+
+  @@unique([extractionJobId, fieldKey])
+  @@map("extraction_results")
+}
+
+model SyncOperation {
+  id                String              @id @default(uuid()) @db.Uuid
+  userId            String              @map("user_id") @db.Uuid
+  surveyJobId       String?             @map("survey_job_id") @db.Uuid
+  clientOperationId String              @unique @map("client_operation_id") @db.VarChar(160)
+  operationType     String              @map("operation_type") @db.VarChar(120)
+  payload           Json
+  status            SyncOperationStatus @default(PENDING)
+  conflict          Json?
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  surveyJob SurveyJob? @relation(fields: [surveyJobId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@map("sync_operations")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @map("actor_id") @db.Uuid
+  targetUserId String?  @map("target_user_id") @db.Uuid
+  action       String   @db.VarChar(120)
+  entityType   String?  @map("entity_type") @db.VarChar(120)
+  entityId     String?  @map("entity_id") @db.VarChar(160)
+  before       Json?
+  after        Json?
+  metadata     Json?
+  requestId    String?  @map("request_id") @db.VarChar(160)
+  ipAddress    String?  @map("ip_address") @db.VarChar(80)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor      User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  targetUser User? @relation("AuditTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}

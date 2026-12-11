@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AppService } from '../src/app.service';
+import { AppService } from '../src/app.service.js';
 
 describe('AppService', () => {
   it('returns the API health status', () => {

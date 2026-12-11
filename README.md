@@ -38,7 +38,26 @@ If Python 3.12+ is installed on the host, the worker can alternatively be starte
 
 PostgreSQL is exposed on host port `15432` by default to avoid colliding with an existing local PostgreSQL installation.
 
-The Phase 1 scaffold exposes health endpoints only. Authentication, users, surveys, uploads, and extraction jobs are implemented in later phases.
+Phase 2 adds PostgreSQL migrations, seeded mock accounts, JWT authentication with rotating refresh sessions, role-based access control, user management, audit logs, structured errors, Swagger, and generated OpenAPI contracts.
+
+## Database and mock users
+
+```powershell
+npm run db:migrate
+npm run db:seed
+```
+
+The mock credentials are configured in `.env`. The template contains one account for each role: `survey`, `admin`, and `superadmin`.
+
+## API
+
+- Health: `http://localhost:3001/api/health`
+- Swagger: `http://localhost:3001/api/docs`
+- Authentication: `/api/auth/login`, `/refresh`, `/logout`, `/me`, `/change-password`
+- User management: `/api/users`
+- Audit log: `/api/audit-logs`
+
+Regenerate TypeScript API contracts with `npm run contracts:generate`.
 
 ## Quality checks
 
@@ -48,6 +67,7 @@ npm run lint
 npm run format:check
 npm test
 npm run build
+npm run test:integration
 npm run test:ocr
 ```
 

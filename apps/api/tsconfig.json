@@ -9,7 +9,8 @@
     "noEmit": false,
     "outDir": "./dist",
     "removeComments": true,
-    "sourceMap": true
+    "sourceMap": true,
+    "verbatimModuleSyntax": true
   },
   "include": ["src/**/*.ts", "test/**/*.ts"]
 }
